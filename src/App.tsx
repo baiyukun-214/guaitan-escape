@@ -462,7 +462,7 @@ export function App({ connect = io }: { connect?: typeof io }) {
                 </article>
               ))}
             </div>
-            <nav className="mobile-shortcuts" aria-label="桌面快捷导航">
+            <nav className="mobile-shortcuts" aria-label="快捷导航">
               <a href="#operations">当前任务</a>
               <a href="#my-hand">我的线索 {view.cards.length}</a>
               <a href="#evidence">共享板</a>

@@ -58,15 +58,17 @@ export function NightRoom({ scene }: { scene: NightScene }) {
     });
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const w = window.innerWidth;
       const h = window.innerHeight;
+      const coarse = window.matchMedia?.("(pointer: coarse)")?.matches ?? false;
+      const tight = coarse || w < 760;
+      const dpr = Math.min(window.devicePixelRatio || 1, tight ? 1.25 : 1.5);
       canvas.width = Math.max(1, Math.floor(w * dpr));
       canvas.height = Math.max(1, Math.floor(h * dpr));
       canvas.style.width = w + "px";
       canvas.style.height = h + "px";
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const count = w < 700 ? 50 : 88;
+      const count = tight ? (w < 400 ? 28 : 40) : 88;
       streaks = Array.from({ length: count }, () => spawn(w, h, true));
     };
 
