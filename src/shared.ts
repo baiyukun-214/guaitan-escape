@@ -54,6 +54,8 @@ export type View = {
   };
   penalty?: { id: string; reason: string; target?: string; expires?: number };
   hypothesisDraft?: string[];
+  hypotheses?: string[];
+  combinable?: number;
   attempts: { text: string; grade: string }[];
   hypothesisCount?: number;
   outcome?: string;

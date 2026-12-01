@@ -737,6 +737,75 @@ summary span {
   font-size: 14px;
   line-height: 1.95;
 }
+.guide {
+  margin: 16px 0 24px;
+  padding: 16px 18px 14px;
+  background: #1a1510;
+  border: 1px solid #8a6a38;
+  box-shadow: inset 0 0 0 1px #2a2318;
+}
+.guide .eyebrow {
+  color: #d7b56a;
+  margin-bottom: 6px;
+}
+.guide h3 {
+  margin: 0 0 8px;
+  font-family: "Noto Serif SC", "Cormorant Garamond", serif;
+  font-size: 20px;
+  color: #f6ead3;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.guide p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.85;
+  color: #d8cbb4;
+}
+.guide-review {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 4px;
+  color: #e6d5b3;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.hypotheses-review {
+  margin-top: 28px;
+  padding-top: 18px;
+  border-top: 1px solid #3a3126;
+}
+.hypotheses-review summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-size: 15px;
+  color: #e6d5b3;
+  letter-spacing: 0.06em;
+}
+.hypotheses-review ol {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.hypotheses-review li {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  background: #14110d;
+  border: 1px solid #3a3126;
+}
+.hypotheses-review b {
+  display: block;
+  font-size: 13px;
+  color: #c9a36a;
+  font-weight: 500;
+}
+.hypotheses-review li p {
+  margin: 6px 0 0;
+  color: #f3ead8;
+}
 .skill-options {
   display: flex;
   flex-direction: column;
@@ -1676,7 +1745,9 @@ summary span {
 }
 #operations,
 #my-hand,
-#evidence {
+#evidence,
+#guide,
+#hypotheses-review {
   scroll-margin-top: calc(var(--topbar-height) + var(--safe-top) + 8px);
   scroll-margin-bottom: calc(var(--dock-height) + var(--safe-bottom) + 8px);
 }
@@ -1712,5 +1783,18 @@ summary span {
   .mobile-shortcuts a:active {
     background: #241c14;
     border-color: #c9a36a;
+  }
+  .mobile-shortcuts.with-review a {
+    font-size: 11px;
+    padding: 6px 4px;
+    line-height: 1.25;
+  }
+  .guide {
+    position: sticky;
+    top: calc(var(--topbar-height) + var(--safe-top));
+    z-index: 6;
+  }
+  .guide h3 {
+    font-size: 18px;
   }
 }

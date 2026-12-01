@@ -7,6 +7,7 @@ import { App } from "../src/App.js";
 import { Game } from "../server/game.js";
 import { HostAI } from "../server/ai.js";
 import type { Credentials } from "../src/shared.js";
+import { guesses } from "./helpers.js";
 
 // Non-browser DOM only: no browser automation, real URLs, or HTTP requests.
 async function fixture(t: TestContext) {
@@ -236,4 +237,46 @@ test("landing: empty nickname shows an inline hint and focuses the field", async
   });
   assert.equal(x.ui.getByText("请先填一个接线员昵称。").id, "name-hint");
   assert.equal(document.activeElement, input);
+});
+
+test("after submitting the five guesses, the next step is shown and they can be reread", async (t) => {
+  const x = await fixture(t);
+  await x.act(async () => {
+    x.fireEvent.click(x.start());
+  });
+  await x.waitFor(() =>
+    x.ui.getByRole("heading", { name: "接下来请写下五个猜想" }),
+  );
+  const areas = x.ui.getAllByRole("textbox");
+  assert.equal(areas.length, 5);
+  for (const [i, g] of guesses.entries())
+    x.fireEvent.change(areas[i], { target: { value: g } });
+  await x.act(async () => {
+    x.fireEvent.click(x.ui.getByRole("button", { name: /提交五个猜想/ }));
+  });
+  await x.waitFor(() =>
+    x.ui.getByRole("heading", { name: "现在由你去检索档案" }),
+  );
+  assert.match(
+    x.ui.getByRole("status").textContent ?? "",
+    /五个猜想已记下/,
+  );
+  const details = document.getElementById(
+    "hypotheses-review",
+  ) as HTMLDetailsElement;
+  assert.ok(details);
+  assert.equal(details.querySelectorAll("textarea, input").length, 0);
+  x.fireEvent.click(details.querySelector("summary")!);
+  assert.equal(details.open, true);
+  for (const [i, g] of guesses.entries()) {
+    assert.match(details.textContent ?? "", new RegExp(g));
+    assert.match(details.textContent ?? "", new RegExp(`0${i + 1}`));
+  }
+  details.open = false;
+  await x.act(async () => {
+    window.location.hash = "#hypotheses-review";
+    window.dispatchEvent(new window.Event("hashchange"));
+  });
+  assert.equal(details.open, true);
+  assert.ok(x.ui.getAllByRole("link", { name: "回看猜想" }).length >= 1);
 });

@@ -3,19 +3,13 @@ import { io, type Socket } from "socket.io-client";
 import type { View, Credentials, Card } from "./shared";
 import { NightRoom, type NightScene } from "./NightRoom";
 import { SKILLS } from "./shared";
+import { AXES, nextStep } from "./guide";
 const PHASES = [
   ["lobby", "接线准备"],
   ["hypothesis", "初步猜想"],
   ["tasks", "分线调查"],
   ["deduction", "还原真相"],
   ["ended", "档案归档"],
-];
-const AXES = [
-  "事故是什么、发生在哪里？",
-  "今晚声音的来源是什么？",
-  "谁切断了什么？",
-  "清空报告是否真实、是谁写的？",
-  "谁利用哪条线路继续救援？",
 ];
 export function App({ connect = io }: { connect?: typeof io }) {
   const [credentials, setCredentials] = useState<Credentials | undefined>(
@@ -90,6 +84,18 @@ export function App({ connect = io }: { connect?: typeof io }) {
       socket.current = undefined;
     };
   }, [credentials, connect]);
+  useEffect(() => {
+    const openReview = () => {
+      if (window.location.hash !== "#hypotheses-review") return;
+      const el = document.getElementById(
+        "hypotheses-review",
+      ) as HTMLDetailsElement | null;
+      if (el) el.open = true;
+    };
+    openReview();
+    window.addEventListener("hashchange", openReview);
+    return () => window.removeEventListener("hashchange", openReview);
+  }, [view?.hypotheses]);
   async function enter(join: boolean, kind: "live" | "dev" | "solo" = "live") {
     if (!name.trim()) {
       setNameHint(true);
@@ -462,8 +468,16 @@ export function App({ connect = io }: { connect?: typeof io }) {
                 </article>
               ))}
             </div>
-            <nav className="mobile-shortcuts" aria-label="快捷导航">
+            <nav
+              className={
+                "mobile-shortcuts" + (view.hypotheses ? " with-review" : "")
+              }
+              aria-label="快捷导航"
+            >
               <a href="#operations">当前任务</a>
+              {view.hypotheses ? (
+                <a href="#hypotheses-review">回看猜想</a>
+              ) : null}
               <a href="#my-hand">我的线索 {view.cards.length}</a>
               <a href="#evidence">共享板</a>
             </nav>
@@ -552,6 +566,21 @@ export function App({ connect = io }: { connect?: typeof io }) {
                   <div className="eyebrow">
                     {PHASES.find((x) => x[0] === view.phase)?.[1]} / 操作台
                   </div>
+                  {(() => {
+                    const guide = nextStep(view);
+                    return (
+                      <aside className="guide" id="guide" role="status">
+                        <div className="eyebrow">下一步</div>
+                        <h3>{guide.title}</h3>
+                        <p>{guide.body}</p>
+                        {view.hypotheses ? (
+                          <a className="guide-review" href="#hypotheses-review">
+                            回看猜想
+                          </a>
+                        ) : null}
+                      </aside>
+                    );
+                  })()}
                   {view.phase === "lobby" && (
                     <>
                       <h2>先选一件值班装备</h2>
@@ -847,6 +876,28 @@ export function App({ connect = io }: { connect?: typeof io }) {
                         本局结束后才解封主持人底稿。你可以继续查看手牌和调查记录；要重玩，请退出并开新房。
                       </p>
                     </>
+                  )}
+                  {view.hypotheses && (
+                    <details
+                      className="hypotheses-review"
+                      id="hypotheses-review"
+                    >
+                      <summary>回看猜想</summary>
+                      <p className="muted">
+                        已提交，不能再改。5项中答对{view.hypothesisCount}
+                        项，不标明哪一项正确。
+                      </p>
+                      <ol>
+                        {view.hypotheses.map((text, i) => (
+                          <li key={AXES[i] ?? i}>
+                            <b>
+                              0{i + 1} {AXES[i]}
+                            </b>
+                            <p>{text}</p>
+                          </li>
+                        ))}
+                      </ol>
+                    </details>
                   )}
                 </section>
                 <section className="panel evidence" id="evidence">

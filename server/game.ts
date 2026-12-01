@@ -293,13 +293,25 @@ export class Game {
       },
       penalty: r.penalty,
       attempts: r.attempts,
+      combinable: this.combinableCount(r),
       ...(r.phase === "hypothesis" && r.hypotheses
         ? { hypothesisDraft: r.hypotheses }
+        : {}),
+      ...(r.hypothesisCount !== undefined && r.hypotheses
+        ? { hypotheses: r.hypotheses }
         : {}),
       hypothesisCount: r.hypothesisCount,
       outcome: r.outcome,
       ...(r.phase === "ended" ? { reveal: TRUTH } : {}),
     };
+  }
+  combinableCount(r: Room) {
+    return COMBINATIONS.filter(
+      (x) =>
+        r.shared.includes(x.a) &&
+        r.shared.includes(x.b) &&
+        !r.shared.includes(x.card.id),
+    ).length;
   }
   expire(r: Room) {
     let changed = false;
