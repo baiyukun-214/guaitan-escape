@@ -4,6 +4,8 @@ import type { View, Credentials, Card } from "./shared";
 import { NightRoom, type NightScene } from "./NightRoom";
 import { SKILLS } from "./shared";
 import { AXES, nextStep } from "./guide";
+import { ClientHome, StoryGate } from "./ClientMenu";
+export type PlayScreen = "duty" | "hand" | "board" | "notes";
 const PHASES = [
   ["lobby", "接线准备"],
   ["hypothesis", "初步猜想"],
@@ -44,7 +46,9 @@ export function App({ connect = io }: { connect?: typeof io }) {
     [truth, setTruth] = useState(""),
     [offline, setOffline] = useState(false),
     [comboA, setComboA] = useState(""),
-    [comboB, setComboB] = useState("");
+    [comboB, setComboB] = useState(""),
+    [catalog, setCatalog] = useState<"home" | "night-call">("home"),
+    [playScreen, setPlayScreen] = useState<PlayScreen>("duty");
   const nameRef = useRef<HTMLInputElement>(null);
   const socket = useRef<Socket | undefined>(undefined);
   const current = useRef(view);
@@ -87,6 +91,7 @@ export function App({ connect = io }: { connect?: typeof io }) {
   useEffect(() => {
     const openReview = () => {
       if (window.location.hash !== "#hypotheses-review") return;
+      setPlayScreen("notes");
       const el = document.getElementById(
         "hypotheses-review",
       ) as HTMLDetailsElement | null;
@@ -96,6 +101,10 @@ export function App({ connect = io }: { connect?: typeof io }) {
     window.addEventListener("hashchange", openReview);
     return () => window.removeEventListener("hashchange", openReview);
   }, [view?.hypotheses]);
+  useEffect(() => {
+    if (!view) return;
+    setPlayScreen("duty");
+  }, [view?.phase, view?.penalty?.id]);
   async function enter(join: boolean, kind: "live" | "dev" | "solo" = "live") {
     if (!name.trim()) {
       setNameHint(true);
@@ -130,6 +139,22 @@ export function App({ connect = io }: { connect?: typeof io }) {
     } finally {
       setBusy(false);
     }
+  }
+  function leavePlay() {
+    if (credentials) {
+      if (
+        !confirm(
+          "返回目录会清除当前浏览器身份，不会终止房间。再次进入旧房间需原令牌；确定返回？",
+        )
+      )
+        return;
+      localStorage.removeItem("night-call-session");
+      setCredentials(undefined);
+      setView(undefined);
+    }
+    setCatalog("home");
+    setPlayScreen("duty");
+    setError("");
   }
   async function send(action: any, reused?: any) {
     if (!socket.current?.connected) {
@@ -192,7 +217,9 @@ export function App({ connect = io }: { connect?: typeof io }) {
     </article>
   );
   const scene: NightScene = !credentials
-    ? "landing"
+    ? catalog === "home"
+      ? "menu"
+      : "landing"
     : view?.phase === "ended"
       ? "ended"
       : "duty";
@@ -210,24 +237,11 @@ export function App({ connect = io }: { connect?: typeof io }) {
           <div className="header-meta">
             <span className={"led " + (status === "线路已连接" ? "on" : "")} />
             <span>{credentials ? status : "原创合作推理 · 档案 001"}</span>
-            {credentials && (
-              <button
-                className="text-button"
-                onClick={() => {
-                  if (
-                    confirm(
-                      "退出只清除当前浏览器身份，不会终止房间。再次进入旧房间需原令牌；确定退出？",
-                    )
-                  ) {
-                    localStorage.removeItem("night-call-session");
-                    setCredentials(undefined);
-                    setView(undefined);
-                  }
-                }}
-              >
-                退出
+            {(!credentials && catalog !== "home") || credentials ? (
+              <button className="text-button" onClick={leavePlay}>
+                返回目录
               </button>
-            )}
+            ) : null}
           </div>
         </header>
         {error && (
@@ -248,135 +262,35 @@ export function App({ connect = io }: { connect?: typeof io }) {
           </div>
         )}
         {!credentials ? (
-          <main className="landing">
-            <div className="window-stage">
-              <span className="window-caption">窗外，雨还没有停</span>
-            </div>
-            <section className="hero">
-              <div className="eyebrow">槐桥求助热线 · 最后一班</div>
-              <div className="hero-kicker">CASE FILE 001 / 原创故事</div>
-              <h1>
-                夜班<span>来电</span>
-              </h1>
-              <p className="hero-english">
-                The last shift at the municipal line
-              </p>
-              <p className="hero-quote">
-                “水到第二级台阶了。
-                <br />
-                别让他再把电闸拉下去。”
-              </p>
-              <p className="muted">
-                今晚是最后一班，机房明早拆除。
-                <br />
-                交接名册上只有三个名字：陈原、林遥、小禾。封存的四号线却突然亮了。
-              </p>
-              <div className="hero-tags">
-                <span>可独自值班</span>
-                <span>也可三人合作</span>
-                <span>约30—45分钟</span>
-              </div>
-              <div className="board-lamps" aria-hidden="true">
-                {Array.from({ length: 14 }, (_, i) => (
-                  <i key={i} className={i % 3 === 0 ? "lit" : ""} />
-                ))}
-              </div>
-            </section>
-            <section className="entry panel desk-plate">
-              <div className="eyebrow">值班台 / NO ACCOUNT NEEDED</div>
-              <h2>坐到灯下来</h2>
-              <p>
-                填一个昵称，就可以独自值完这班。邻席两位同事会按规程配合，结论仍由你来下。
-              </p>
-              <label>
-                接线员昵称
-                <input
-                  ref={nameRef}
-                  value={name}
-                  maxLength={16}
-                  onChange={(e) => {
-                    setName(e.target.value);
-                    if (e.target.value.trim()) setNameHint(false);
-                  }}
-                  placeholder="今晚怎么称呼你？"
-                  aria-invalid={nameHint && !name.trim()}
-                  aria-describedby={nameHint ? "name-hint" : undefined}
-                />
-              </label>
-              {nameHint && !name.trim() && (
-                <small id="name-hint" className="field-hint" role="status">
-                  请先填一个接线员昵称。
-                </small>
-              )}
-              <button
-                className="primary"
-                disabled={busy}
-                onClick={() => enter(false, "solo")}
-              >
-                独自值完这班 <span>→</span>
-              </button>
-              <p className="entry-note">不必等人到齐。你只坐自己的位子。</p>
-              <button
-                className="secondary"
-                disabled={busy}
-                onClick={() => enter(false)}
-              >
-                开启三人接线台
-              </button>
-              <div className="divider">或加入已有房间</div>
-              <div className="join">
-                <input
-                  aria-label="六位房间码"
-                  value={code}
-                  maxLength={6}
-                  onChange={(e) => setCode(e.target.value.toUpperCase())}
-                  placeholder="6位房间码"
-                />
-                <button
-                  disabled={busy || code.length !== 6}
-                  onClick={() => enter(true)}
-                >
-                  接入
-                </button>
-              </div>
-              <div className="mode-label">
-                {health?.aiMode ?? "正在确认主持模式…"}
-              </div>
-              <small className="muted">
-                当前仅本机/已开放的局域网可连接，不代表已部署互联网。三人局请各用一台设备，并用外部语音交流。
-              </small>
-              {health?.devAvailable && (
-                <button
-                  className="dev-button"
-                  disabled={busy}
-                  onClick={() => enter(false, "dev")}
-                >
-                  开发试玩：一人切换三席（独立沙盒）
-                </button>
-              )}
-            </section>
-            <section className="landing-foot">
-              <div>
-                <b>01 / 留下猜想</b>
-                <p>五个方向，只告诉你对了几项。</p>
-              </div>
-              <div>
-                <b>02 / 分线搜证</b>
-                <p>你查档案，或坐音轨台。同事会把另一条线走完。</p>
-              </div>
-              <div>
-                <b>03 / 你来还原</b>
-                <p>公开线索、拼合关联，最后那句话由你写下。</p>
-              </div>
-            </section>
-          </main>
+          catalog === "home" ? (
+            <ClientHome onOpen={() => setCatalog("night-call")} />
+          ) : (
+            <StoryGate
+              name={name}
+              setName={setName}
+              nameHint={nameHint}
+              setNameHint={setNameHint}
+              nameRef={nameRef}
+              code={code}
+              setCode={setCode}
+              busy={busy}
+              health={health}
+              enter={enter}
+              onBack={() => setCatalog("home")}
+            />
+          )
         ) : !view ? (
           <main className="loading panel">
             <h2>正在接通线路…</h2>
             <p>你的身份已在本浏览器保存，刷新可重连。</p>
           </main>
         ) : (
-          <>
+          <div className="play-root" data-play-screen={playScreen}>
+            <div className="play-status">
+              <b>{PHASES.find((x) => x[0] === view.phase)?.[1]}</b>
+              <span>房间 {view.code}</span>
+              <span>你 {me?.hp ?? "–"}/5</span>
+            </div>
             {view.mode === "dev" && (
               <div className="dev-banner">
                 <b>开发试玩沙盒 · 非真人房间</b>
@@ -399,14 +313,14 @@ export function App({ connect = io }: { connect?: typeof io }) {
               </div>
             )}
             {view.mode === "solo" && (
-              <div className="solo-banner">
+              <div className="solo-banner" data-screen="notes">
                 <b>单人值班</b>
                 <span>
                   顾晚、沈予在邻席按规程配合搜证与校验。你只需坐自己的位子，不必切换席位；结论仍由你来下。
                 </span>
               </div>
             )}
-            <div className="case-heading">
+            <div className="case-heading" data-screen="notes">
               <div>
                 <div className="eyebrow">槐桥热线 / CASE 001</div>
                 <h1>
@@ -415,7 +329,7 @@ export function App({ connect = io }: { connect?: typeof io }) {
               </div>
               <div className="mode-label">{view.aiMode}</div>
             </div>
-            <nav className="phases" aria-label="游戏阶段">
+            <nav className="phases" data-screen="notes" aria-label="游戏阶段">
               {PHASES.map(([id, label], i) => (
                 <div
                   key={id}
@@ -432,7 +346,7 @@ export function App({ connect = io }: { connect?: typeof io }) {
                 </div>
               ))}
             </nav>
-            <div className="team">
+            <div className="team" data-screen="notes">
               {view.players.map((p, i) => (
                 <article
                   key={p.id}
@@ -468,22 +382,9 @@ export function App({ connect = io }: { connect?: typeof io }) {
                 </article>
               ))}
             </div>
-            <nav
-              className={
-                "mobile-shortcuts" + (view.hypotheses ? " with-review" : "")
-              }
-              aria-label="快捷导航"
-            >
-              <a href="#operations">当前任务</a>
-              {view.hypotheses ? (
-                <a href="#hypotheses-review">回看猜想</a>
-              ) : null}
-              <a href="#my-hand">我的线索 {view.cards.length}</a>
-              <a href="#evidence">共享板</a>
-            </nav>
             <main className="desk">
               <aside className="left-column">
-                <section className="panel narrative">
+                <section className="panel narrative" data-screen="notes">
                   <div className="eyebrow">值班交接 / BRIEFING</div>
                   <h2>最后一班</h2>
                   {view.story
@@ -503,7 +404,7 @@ export function App({ connect = io }: { connect?: typeof io }) {
                     </ol>
                   </details>
                 </section>
-                <section className="panel safety">
+                <section className="panel safety" data-screen="notes">
                   <h3>接线员须知</h3>
                   <p>
                     零血者可阅读、公开、组合线索，不可行动。全员零血结算失败。
@@ -516,7 +417,7 @@ export function App({ connect = io }: { connect?: typeof io }) {
               </aside>
               <section className="center-column">
                 {view.penalty && (
-                  <section className="panel penalty">
+                  <section className="panel penalty" data-screen="duty">
                     <div className="eyebrow">团队协商 / 需本人同意</div>
                     <h2>谁来承担这次试错？</h2>
                     <p>
@@ -562,7 +463,7 @@ export function App({ connect = io }: { connect?: typeof io }) {
                     )}
                   </section>
                 )}
-                <section className="panel action-panel" id="operations">
+                <section className="panel action-panel" id="operations" data-screen="duty">
                   <div className="eyebrow">
                     {PHASES.find((x) => x[0] === view.phase)?.[1]} / 操作台
                   </div>
@@ -574,7 +475,11 @@ export function App({ connect = io }: { connect?: typeof io }) {
                         <h3>{guide.title}</h3>
                         <p>{guide.body}</p>
                         {view.hypotheses ? (
-                          <a className="guide-review" href="#hypotheses-review">
+                          <a
+                            className="guide-review"
+                            href="#hypotheses-review"
+                            onClick={() => setPlayScreen("notes")}
+                          >
                             回看猜想
                           </a>
                         ) : null}
@@ -877,10 +782,12 @@ export function App({ connect = io }: { connect?: typeof io }) {
                       </p>
                     </>
                   )}
+                </section>
                   {view.hypotheses && (
                     <details
                       className="hypotheses-review"
                       id="hypotheses-review"
+                      data-screen="notes"
                     >
                       <summary>回看猜想</summary>
                       <p className="muted">
@@ -899,8 +806,7 @@ export function App({ connect = io }: { connect?: typeof io }) {
                       </ol>
                     </details>
                   )}
-                </section>
-                <section className="panel evidence" id="evidence">
+                <section className="panel evidence" id="evidence" data-screen="board">
                   <div className="section-heading">
                     <div>
                       <div className="eyebrow">PUBLIC BOARD</div>
@@ -964,7 +870,7 @@ export function App({ connect = io }: { connect?: typeof io }) {
                     </div>
                   )}
                 </section>
-                <section className="panel log">
+                <section className="panel log" data-screen="board">
                   <div className="eyebrow">LINE LOG / 线路记录</div>
                   <h2>主持台</h2>
                   <p className="ai-status">{view.aiStatus}</p>
@@ -985,7 +891,7 @@ export function App({ connect = io }: { connect?: typeof io }) {
                 </section>
               </section>
               <aside className="right-column">
-                <section className="panel private" id="my-hand">
+                <section className="panel private" id="my-hand" data-screen="hand">
                   <div className="eyebrow">PRIVATE HAND / 仅你可见</div>
                   <h2>
                     我的线索 <small>{view.cards.length}</small>
@@ -1002,7 +908,7 @@ export function App({ connect = io }: { connect?: typeof io }) {
                   )}
                 </section>
                 {["tasks", "deduction"].includes(view.phase) && (
-                  <section className="panel tools">
+                  <section className="panel tools" data-screen="hand">
                     <h3>值班装备</h3>
                     <p>{SKILLS.find((s) => s.id === me?.skill)?.description}</p>
                     <button
@@ -1047,7 +953,7 @@ export function App({ connect = io }: { connect?: typeof io }) {
                   </section>
                 )}
                 {view.aiMode.startsWith("AI") && (
-                  <section className="panel">
+                  <section className="panel" data-screen="notes">
                     <h3>主持方式</h3>
                     <label className="checkbox">
                       <input
@@ -1064,7 +970,39 @@ export function App({ connect = io }: { connect?: typeof io }) {
                 )}
               </aside>
             </main>
-          </>
+            <nav className="play-tabs" aria-label="值班台分页">
+              {(
+                [
+                  ["duty", "任务"],
+                  ["hand", `线索 ${view.cards.length}`],
+                  ["board", "共享"],
+                  ["notes", view.hypotheses ? "猜想" : "档案"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={playScreen === id ? "active" : ""}
+                  aria-current={playScreen === id ? "page" : undefined}
+                  onClick={() => {
+                    setPlayScreen(id);
+                    document
+                      .querySelector(".desk")
+                      ?.scrollTo?.({ top: 0 });
+                    if (id === "notes" && view.hypotheses) {
+                      const el = document.getElementById(
+                        "hypotheses-review",
+                      ) as HTMLDetailsElement | null;
+                      if (el && window.location.hash === "#hypotheses-review")
+                        el.open = true;
+                    }
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </nav>
+          </div>
         )}
         <footer>
           槐桥求助热线 · 原创虚构故事，与现实事件无关{" "}

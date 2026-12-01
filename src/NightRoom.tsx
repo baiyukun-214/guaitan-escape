@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from "react";
 
-export type NightScene = "landing" | "duty" | "ended";
+export type NightScene = "menu" | "landing" | "duty" | "ended";
 
 const DROPS = [
   { left: 18, top: 14, delay: 0, duration: 12, size: 6 },
