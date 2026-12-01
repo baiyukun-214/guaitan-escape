@@ -234,9 +234,9 @@ export function App({ connect = io }: { connect?: typeof io }) {
               别让他再把电闸拉下去。”
             </p>
             <p className="muted">
-              三名接线员，一条停用的热线。
+              今晚是最后一班，机房明早拆除。
               <br />
-              当过去再次响起，你们能把真相留到天亮吗？
+              交接名册上只有三个名字：陈原、林遥、小禾。封存的四号线却突然亮了。
             </p>
             <div className="hero-tags">
               <span>3人合作</span>
@@ -417,7 +417,12 @@ export function App({ connect = io }: { connect?: typeof io }) {
               <section className="panel narrative">
                 <div className="eyebrow">值班交接 / BRIEFING</div>
                 <h2>最后一班</h2>
-                <p>{view.story}</p>
+                {view.story
+                  .trim()
+                  .split(/\n\s*\n/)
+                  .map((para, i) => (
+                    <p key={i}>{para}</p>
+                  ))}
                 <details open>
                   <summary>
                     接线规则 <span>07 条</span>
