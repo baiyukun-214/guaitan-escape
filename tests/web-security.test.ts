@@ -61,7 +61,7 @@ test("production frontend bundle never contains private host truth or unearned c
   for (const text of [
     "为免承担违规开放",
     "被截断的后半句",
-    "双轨具有完全相同的雨声缺口",
+    "雨声缺口和三声短鸣完全相同",
     "封存的洪水报警单",
     "tokenHash",
     "LOCAL_TEST_ONLY",

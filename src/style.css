@@ -485,6 +485,9 @@ footer {
   line-height: 2.1;
   color: #adbaaa;
 }
+.narrative > p + p {
+  margin-top: 1em;
+}
 .narrative details {
   border-top: 1px solid #3d4f3f;
   padding-top: 18px;
