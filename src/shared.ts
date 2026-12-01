@@ -13,10 +13,11 @@ export type PublicPlayer = {
   skill?: Skill;
   used: boolean;
   connected: boolean;
+  companion?: boolean;
 };
 export type View = {
   code: string;
-  mode: "live" | "dev";
+  mode: "live" | "dev" | "solo";
   phase: Phase;
   host: string;
   me: string;
@@ -53,6 +54,8 @@ export type View = {
   };
   penalty?: { id: string; reason: string; target?: string; expires?: number };
   hypothesisDraft?: string[];
+  hypotheses?: string[];
+  combinable?: number;
   attempts: { text: string; grade: string }[];
   hypothesisCount?: number;
   outcome?: string;

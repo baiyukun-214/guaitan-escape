@@ -269,5 +269,118 @@ test("invalid auth, unexpected payloads, malicious origins cannot mutate state",
     headers: { Origin: "not-a-url" },
   });
   assert.equal(malformed.status, 403);
-  assert.equal(app.game.rooms.size, 1);
+  const lan = await fetch(app.url + "/api/health", {
+    headers: { Origin: "http://192.168.20.116:5173" },
+  });
+  assert.equal(lan.status, 200);
+  const lanRoom = await fetch(app.url + "/api/rooms", {
+    method: "POST",
+    headers: {
+      Origin: "http://10.0.0.5:5173",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ name: "局域网" }),
+  });
+  assert.equal(lanRoom.status, 200);
+  assert.equal(app.game.rooms.size, 2);
+});
+
+test("explicit origin allowlist still rejects unlisted LAN pages", async (t) => {
+  const app = await serve({ origins: ["http://localhost:5173"], dev: false });
+  t.after(() => app.close());
+  const lan = await fetch(app.url + "/api/health", {
+    headers: { Origin: "http://192.168.20.116:5173" },
+  });
+  assert.equal(lan.status, 403);
+  const ok = await fetch(app.url + "/api/health", {
+    headers: { Origin: "http://localhost:5173" },
+  });
+  assert.equal(ok.status, 200);
+});
+
+test("development still allows a phone on the LAN when localhost is listed", async (t) => {
+  const app = await serve({ origins: ["http://localhost:5173"], dev: true });
+  t.after(() => app.close());
+  const lan = await fetch(app.url + "/api/health", {
+    headers: { Origin: "http://192.168.20.116:5173" },
+  });
+  assert.equal(lan.status, 200);
+  const attacker = await fetch(app.url + "/api/health", {
+    headers: { Origin: "https://attacker.example" },
+  });
+  assert.equal(attacker.status, 403);
+});
+
+test("HTTP/Socket: official solo duty works without the dev sandbox and colleagues unblock the shift", async (t) => {
+  let time = Date.now();
+  const app = await serve({ now: () => time, dev: false });
+  t.after(() => app.close());
+  assert.equal(
+    (await fetch(app.url + "/api/health").then((r) => r.json())).devAvailable,
+    false,
+  );
+  const created = await app.post("/api/rooms", { name: "夜班", solo: true });
+  assert.equal(created.status, 200);
+  const c = created.body as Credentials;
+  assert.equal(
+    (await app.post(`/api/rooms/${c.code}/join`, { name: "闯入者" })).status,
+    400,
+  );
+  assert.equal(
+    (await app.post("/api/rooms", { name: "冲突", dev: true, solo: true }))
+      .status,
+    400,
+  );
+  const cl = await connect(app.url, c);
+  t.after(() => cl.s.disconnect());
+  assert.equal(cl.view().mode, "solo");
+  assert.equal(cl.view().players.length, 3);
+  assert.equal(cl.view().players.filter((p) => p.companion).length, 2);
+  assert.equal(
+    (await cl.s.timeout(1000).emitWithAck("view", cl.view().players[1].id)).ok,
+    false,
+  );
+  await good(cl.s, { type: "skill", skill: "medic" });
+  await good(cl.s, { type: "start", solo: c.playerId });
+  await good(cl.s, { type: "hypotheses", guesses });
+  for (const answer of [
+    "断开红色电源",
+    "核对纸质签名和闸机日志",
+    "上层检修梯手动绞盘",
+  ])
+    await good(cl.s, { type: "search", answer });
+  for (const card of cl.view().cards)
+    await good(cl.s, { type: "publish", card: card.id });
+  const room = app.game.rooms.get(c.code)!;
+  const publish = () => {
+    const sockets = [...app.io.sockets.sockets.values()].filter(
+      (s) => s.data.code === room.code,
+    );
+    const online = new Set(sockets.map((s) => s.data.playerId as string));
+    for (const s of sockets)
+      s.emit(
+        "state",
+        app.game.snapshot(room, s.data.viewId ?? s.data.playerId, online),
+      );
+  };
+  for (let i = 0; i < 60; i++) {
+    const due = room.companionDue ?? time + 200;
+    time = Math.max(time + 200, due);
+    const acted = await app.game.runCompanions(room);
+    if (acted) publish();
+    if (room.phase === "deduction" && !room.companionDue) break;
+  }
+  assert.ok(room.shared.includes("C1"));
+  publish();
+  await waitView(
+    cl,
+    (v) => v.phase === "deduction" && v.shared.some((x) => x.id === "C1"),
+  );
+  assert.equal(cl.view().phase, "deduction");
+  assert.ok(cl.view().shared.some((x) => x.id === "C1"));
+  assert.equal(cl.view().reveal, undefined);
+  await good(cl.s, { type: "truth", text: solution });
+  await waitView(cl, (v) => v.phase === "ended");
+  assert.equal(cl.view().phase, "ended");
+  assert.match(cl.view().attempts.at(-1)!.grade, /一语中的/);
 });

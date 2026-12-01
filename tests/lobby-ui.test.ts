@@ -7,6 +7,7 @@ import { App } from "../src/App.js";
 import { Game } from "../server/game.js";
 import { HostAI } from "../server/ai.js";
 import type { Credentials } from "../src/shared.js";
+import { guesses } from "./helpers.js";
 
 // Non-browser DOM only: no browser automation, real URLs, or HTTP requests.
 async function fixture(t: TestContext) {
@@ -121,6 +122,12 @@ async function fixture(t: TestContext) {
       };
     assert.equal(path, "/api/rooms");
     const body = JSON.parse(options!.body as string);
+    if (body.solo) {
+      return {
+        ok: true,
+        json: async () => game.create(body.name, { solo: true }),
+      };
+    }
     assert.equal(body.dev, true);
     return { ok: true, json: async () => createRoom(body.name) };
   }) as typeof fetch;
@@ -169,7 +176,10 @@ test("actual lobby: untouched default select submits a player ID, not the displa
 
 test("actual lobby regression: leave A, create B without reload, default byk selection must submit B ID", async (t) => {
   const x = await fixture(t);
-  x.fireEvent.click(x.ui.getByRole("button", { name: "退出" }));
+  x.fireEvent.click(x.ui.getByRole("button", { name: "返回目录" }));
+  await x.waitFor(() => x.ui.getByRole("heading", { name: "怪谈逃生" }));
+  x.fireEvent.click(x.ui.getByRole("button", { name: /夜班来电/ }));
+  await x.waitFor(() => x.ui.getByLabelText("接线员昵称"));
   x.fireEvent.change(x.ui.getByLabelText("接线员昵称"), {
     target: { value: "byk" },
   });
@@ -217,4 +227,117 @@ test("actual lobby: manual selection survives sandbox seat switches and reconnec
   });
   await x.waitFor(() => assert.equal(r.phase, "hypothesis"));
   assert.equal(r.solo.player, other);
+});
+
+test("landing: empty nickname shows an inline hint and focuses the field", async (t) => {
+  const x = await fixture(t);
+  x.fireEvent.click(x.ui.getByRole("button", { name: "返回目录" }));
+  await x.waitFor(() => x.ui.getByRole("heading", { name: "怪谈逃生" }));
+  x.fireEvent.click(x.ui.getByRole("button", { name: /夜班来电/ }));
+  const input = (await x.waitFor(() =>
+    x.ui.getByLabelText("接线员昵称"),
+  )) as HTMLInputElement;
+  await x.act(async () => {
+    x.fireEvent.click(x.ui.getByRole("button", { name: /独自值完这班/ }));
+  });
+  assert.equal(x.ui.getByText("请先填一个接线员昵称。").id, "name-hint");
+  assert.equal(document.activeElement, input);
+});
+
+test("after submitting the five guesses, the next step is shown and they can be reread", async (t) => {
+  const x = await fixture(t);
+  await x.act(async () => {
+    x.fireEvent.click(x.start());
+  });
+  await x.waitFor(() =>
+    x.ui.getByRole("heading", { name: "接下来请写下五个猜想" }),
+  );
+  const areas = x.ui.getAllByRole("textbox");
+  assert.equal(areas.length, 5);
+  for (const [i, g] of guesses.entries())
+    x.fireEvent.change(areas[i], { target: { value: g } });
+  await x.act(async () => {
+    x.fireEvent.click(x.ui.getByRole("button", { name: /提交五个猜想/ }));
+  });
+  await x.waitFor(() =>
+    x.ui.getByRole("heading", { name: "现在由你去检索档案" }),
+  );
+  assert.match(
+    x.ui.getByRole("status").textContent ?? "",
+    /五个猜想已记下/,
+  );
+  const details = document.getElementById(
+    "hypotheses-review",
+  ) as HTMLDetailsElement;
+  assert.ok(details);
+  assert.equal(details.querySelectorAll("textarea, input").length, 0);
+  x.fireEvent.click(details.querySelector("summary")!);
+  assert.equal(details.open, true);
+  for (const [i, g] of guesses.entries()) {
+    assert.match(details.textContent ?? "", new RegExp(g));
+    assert.match(details.textContent ?? "", new RegExp(`0${i + 1}`));
+  }
+  details.open = false;
+  await x.act(async () => {
+    window.location.hash = "#hypotheses-review";
+    window.dispatchEvent(new window.Event("hashchange"));
+  });
+  assert.equal(details.open, true);
+  assert.ok(x.ui.getAllByRole("link", { name: "回看猜想" }).length >= 1);
+});
+
+test("client home lists 夜班来电 as a playable story and keeps the others locked", async (t) => {
+  const x = await fixture(t);
+  x.fireEvent.click(x.ui.getByRole("button", { name: "返回目录" }));
+  await x.waitFor(() => x.ui.getByRole("heading", { name: "怪谈逃生" }));
+  assert.equal(x.ui.queryByRole("button", { name: /独自值完这班/ }), null);
+  const catalog = x.ui.getByRole("region", { name: "剧本目录" });
+  // section with aria-label becomes region
+  assert.match(catalog.textContent ?? "", /夜班来电/);
+  assert.match(catalog.textContent ?? "", /即将开放/);
+  assert.match(catalog.textContent ?? "", /尚未解封/);
+  x.fireEvent.click(x.ui.getByRole("button", { name: /夜班来电/ }));
+  await x.waitFor(() =>
+    x.ui.getByRole("button", { name: /独自值完这班/ }),
+  );
+  x.fireEvent.click(x.ui.getByRole("button", { name: "← 返回目录" }));
+  await x.waitFor(() => x.ui.getByRole("heading", { name: "怪谈逃生" }));
+});
+
+test("in-game tabs switch the play screen without needing a long page", async (t) => {
+  const x = await fixture(t);
+  const root = document.querySelector(".play-root") as HTMLElement;
+  const tabs = x.ui.getByRole("navigation", { name: "值班台分页" });
+  assert.equal(root.getAttribute("data-play-screen"), "duty");
+  x.fireEvent.click(x.ui.getByRole("button", { name: "共享" }));
+  assert.equal(root.getAttribute("data-play-screen"), "board");
+  x.fireEvent.click(x.ui.getByRole("button", { name: /线索/ }));
+  assert.equal(root.getAttribute("data-play-screen"), "hand");
+  x.fireEvent.click(x.ui.getByRole("button", { name: "任务" }));
+  assert.equal(root.getAttribute("data-play-screen"), "duty");
+  assert.ok(tabs.contains(x.ui.getByRole("button", { name: "任务" })));
+  await x.act(async () => {
+    x.fireEvent.click(x.start());
+  });
+  const areas = await x.waitFor(() => {
+    const list = x.ui.getAllByRole("textbox");
+    assert.equal(list.length, 5);
+    return list;
+  });
+  for (const [i, g] of guesses.entries())
+    x.fireEvent.change(areas[i], { target: { value: g } });
+  await x.act(async () => {
+    x.fireEvent.click(x.ui.getByRole("button", { name: /提交五个猜想/ }));
+  });
+  await x.waitFor(() =>
+    x.ui.getByRole("heading", { name: "现在由你去检索档案" }),
+  );
+  x.fireEvent.click(x.ui.getByRole("link", { name: "回看猜想" }));
+  assert.equal(root.getAttribute("data-play-screen"), "notes");
+  const details = document.getElementById(
+    "hypotheses-review",
+  ) as HTMLDetailsElement;
+  assert.ok(details);
+  x.fireEvent.click(details.querySelector("summary")!);
+  assert.match(details.textContent ?? "", new RegExp(guesses[0]));
 });

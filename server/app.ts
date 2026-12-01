@@ -24,15 +24,41 @@ export function createApp(options: AppOptions = {}) {
   const app = express(),
     http = createServer(app);
   const allowed = options.origins ?? [];
+  const isLocalOrPrivateHost = (hostname: string) => {
+    const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
+    if (
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host === "::1" ||
+      host === "0:0:0:0:0:0:0:1"
+    )
+      return true;
+    const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+    if (ipv4) {
+      const parts = ipv4.slice(1).map(Number);
+      if (parts.some((n) => n > 255)) return false;
+      const [a, b] = parts;
+      return (
+        a === 10 ||
+        a === 127 ||
+        (a === 192 && b === 168) ||
+        (a === 172 && b >= 16 && b <= 31) ||
+        (a === 169 && b === 254)
+      );
+    }
+    return host.includes(":") && /^(fc|fd|fe80)/i.test(host);
+  };
   const originAllowed = (origin?: string) =>
     !origin ||
     allowed.includes(origin) ||
     (() => {
       try {
         const u = new URL(origin);
+        if (u.protocol !== "http:" && u.protocol !== "https:") return false;
+        // Dev servers (and an empty allowlist) may be opened from a phone on the LAN.
         return (
-          allowed.length === 0 &&
-          ["localhost", "127.0.0.1"].includes(u.hostname)
+          isLocalOrPrivateHost(u.hostname) &&
+          (allowed.length === 0 || !!options.dev)
         );
       } catch {
         return false;
@@ -147,15 +173,20 @@ export function createApp(options: AppOptions = {}) {
   const input = z.object({
     name: z.string().trim().min(1).max(16),
     dev: z.boolean().optional(),
+    solo: z.boolean().optional(),
   });
   app.post("/api/rooms", (req, res) => {
     try {
       const a = input.parse(req.body);
+      if (a.dev && a.solo) {
+        res.status(400).json({ error: "无法同时开启单人值班与开发沙盒" });
+        return;
+      }
       if (a.dev && !options.dev) {
         res.status(403).json({ error: "开发试玩已关闭" });
         return;
       }
-      res.json(game.create(a.name, !!a.dev));
+      res.json(game.create(a.name, { dev: !!a.dev, solo: !!a.solo }));
     } catch {
       res.status(400).json({ error: "无法创建房间，请检查昵称或稍后重试" });
     }
@@ -244,8 +275,10 @@ export function createApp(options: AppOptions = {}) {
   });
   const timer = setInterval(() => {
     for (const r of game.rooms.values())
-      void enqueue(r.code, () => {
-        if (game.expire(r)) publish(r);
+      void enqueue(r.code, async () => {
+        const expired = game.expire(r);
+        const acted = await game.runCompanions(r);
+        if (expired || acted) publish(r);
       });
   }, 1000);
   timer.unref();
