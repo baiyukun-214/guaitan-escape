@@ -9,6 +9,7 @@ import {
   writeFileSync,
   unlinkSync,
 } from "node:fs";
+import { resolve } from "node:path";
 
 test("Vite denies server story, private dossier, tests, save files, env and raw-source URLs", async (t) => {
   mkdirSync("data", { recursive: true, mode: 0o700 });
@@ -38,7 +39,7 @@ test("Vite denies server story, private dossier, tests, save files, env and raw-
     "tests/helpers.ts",
     fixture,
     ".env.example",
-    "@fs/workspace/guaitan-escape/server/story.ts",
+    "@fs" + resolve("server/story.ts"),
   ]) {
     const r = await fetch(url + path, { signal: AbortSignal.timeout(3000) });
     assert.ok(r.status === 403 || r.status === 404, `${path}: ${r.status}`);
