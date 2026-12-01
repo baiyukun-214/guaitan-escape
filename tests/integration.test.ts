@@ -269,7 +269,33 @@ test("invalid auth, unexpected payloads, malicious origins cannot mutate state",
     headers: { Origin: "not-a-url" },
   });
   assert.equal(malformed.status, 403);
-  assert.equal(app.game.rooms.size, 1);
+  const lan = await fetch(app.url + "/api/health", {
+    headers: { Origin: "http://192.168.20.116:5173" },
+  });
+  assert.equal(lan.status, 200);
+  const lanRoom = await fetch(app.url + "/api/rooms", {
+    method: "POST",
+    headers: {
+      Origin: "http://10.0.0.5:5173",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ name: "局域网" }),
+  });
+  assert.equal(lanRoom.status, 200);
+  assert.equal(app.game.rooms.size, 2);
+});
+
+test("explicit origin allowlist still rejects unlisted LAN pages", async (t) => {
+  const app = await serve({ origins: ["http://localhost:5173"] });
+  t.after(() => app.close());
+  const lan = await fetch(app.url + "/api/health", {
+    headers: { Origin: "http://192.168.20.116:5173" },
+  });
+  assert.equal(lan.status, 403);
+  const ok = await fetch(app.url + "/api/health", {
+    headers: { Origin: "http://localhost:5173" },
+  });
+  assert.equal(ok.status, 200);
 });
 
 test("HTTP/Socket: official solo duty works without the dev sandbox and colleagues unblock the shift", async (t) => {

@@ -24,6 +24,30 @@ export function createApp(options: AppOptions = {}) {
   const app = express(),
     http = createServer(app);
   const allowed = options.origins ?? [];
+  const isLocalOrPrivateHost = (hostname: string) => {
+    const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
+    if (
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host === "::1" ||
+      host === "0:0:0:0:0:0:0:1"
+    )
+      return true;
+    const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+    if (ipv4) {
+      const parts = ipv4.slice(1).map(Number);
+      if (parts.some((n) => n > 255)) return false;
+      const [a, b] = parts;
+      return (
+        a === 10 ||
+        a === 127 ||
+        (a === 192 && b === 168) ||
+        (a === 172 && b >= 16 && b <= 31) ||
+        (a === 169 && b === 254)
+      );
+    }
+    return host.includes(":") && /^(fc|fd|fe80)/i.test(host);
+  };
   const originAllowed = (origin?: string) =>
     !origin ||
     allowed.includes(origin) ||
@@ -32,7 +56,8 @@ export function createApp(options: AppOptions = {}) {
         const u = new URL(origin);
         return (
           allowed.length === 0 &&
-          ["localhost", "127.0.0.1"].includes(u.hostname)
+          (u.protocol === "http:" || u.protocol === "https:") &&
+          isLocalOrPrivateHost(u.hostname)
         );
       } catch {
         return false;
