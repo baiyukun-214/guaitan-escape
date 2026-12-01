@@ -50,6 +50,7 @@ export function App({ connect = io }: { connect?: typeof io }) {
     [comboA, setComboA] = useState(""),
     [comboB, setComboB] = useState("");
   const socket = useRef<Socket | undefined>(undefined);
+  const nameInput = useRef<HTMLInputElement>(null);
   const current = useRef(view);
   current.current = view;
   useEffect(() => {
@@ -90,6 +91,8 @@ export function App({ connect = io }: { connect?: typeof io }) {
   async function enter(join: boolean, dev = false) {
     if (!name.trim()) {
       setError("请先填一个接线员昵称。");
+      nameInput.current?.focus();
+      nameInput.current?.scrollIntoView({ block: "center", behavior: "smooth" });
       return;
     }
     setBusy(true);
@@ -262,12 +265,23 @@ export function App({ connect = io }: { connect?: typeof io }) {
             <label>
               接线员昵称
               <input
+                ref={nameInput}
                 value={name}
                 maxLength={16}
-                onChange={(e) => setName(e.target.value)}
+                aria-invalid={error === "请先填一个接线员昵称。" || undefined}
+                className={error === "请先填一个接线员昵称。" ? "invalid" : undefined}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (error === "请先填一个接线员昵称。") setError("");
+                }}
                 placeholder="今晚怎么称呼你？"
               />
             </label>
+            {error === "请先填一个接线员昵称。" && (
+              <p className="field-error" role="alert">
+                请先填一个接线员昵称，再点下面的按钮。
+              </p>
+            )}
             <button
               className="primary"
               disabled={busy}
