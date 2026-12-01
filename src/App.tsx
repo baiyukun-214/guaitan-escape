@@ -39,6 +39,7 @@ export function App({ connect = io }: { connect?: typeof io }) {
       devAvailable: boolean;
     }>(),
     [name, setName] = useState(""),
+    [nameHint, setNameHint] = useState(false),
     [code, setCode] = useState("");
   const [solo, setSolo] = useState(""),
     [guesses, setGuesses] = useState<string[]>(["", "", "", "", ""]),
@@ -49,6 +50,7 @@ export function App({ connect = io }: { connect?: typeof io }) {
     [offline, setOffline] = useState(false),
     [comboA, setComboA] = useState(""),
     [comboB, setComboB] = useState("");
+  const nameRef = useRef<HTMLInputElement>(null);
   const socket = useRef<Socket | undefined>(undefined);
   const current = useRef(view);
   current.current = view;
@@ -87,20 +89,30 @@ export function App({ connect = io }: { connect?: typeof io }) {
       socket.current = undefined;
     };
   }, [credentials, connect]);
-  async function enter(join: boolean, dev = false) {
+  async function enter(join: boolean, kind: "live" | "dev" | "solo" = "live") {
     if (!name.trim()) {
-      setError("请先填一个接线员昵称。");
+      setNameHint(true);
+      nameRef.current?.focus();
+      nameRef.current?.scrollIntoView?.({
+        behavior: "smooth",
+        block: "center",
+      });
       return;
     }
     setBusy(true);
     setError("");
+    setNameHint(false);
     try {
       const r = await fetch(
         join ? `/api/rooms/${code.trim().toUpperCase()}/join` : "/api/rooms",
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name, dev }),
+          body: JSON.stringify({
+            name,
+            dev: kind === "dev",
+            solo: kind === "solo",
+          }),
         },
       );
       const body = await r.json();
@@ -223,11 +235,15 @@ export function App({ connect = io }: { connect?: typeof io }) {
       )}
       {!credentials ? (
         <main className="landing">
+          <div className="lamp" aria-hidden="true" />
+          <div className="dust" aria-hidden="true" />
           <section className="hero">
-            <div className="eyebrow">CASE FILE 001 / 原创故事</div>
+            <div className="eyebrow">槐桥求助热线 · 最后一班</div>
+            <div className="hero-kicker">CASE FILE 001 / 原创故事</div>
             <h1>
               夜班<span>来电</span>
             </h1>
+            <p className="hero-english">The last shift at the municipal line</p>
             <p className="hero-quote">
               “水到第二级台阶了。
               <br />
@@ -239,41 +255,56 @@ export function App({ connect = io }: { connect?: typeof io }) {
               交接名册上只有三个名字：陈原、林遥、小禾。封存的四号线却突然亮了。
             </p>
             <div className="hero-tags">
-              <span>3人合作</span>
-              <span>文字主持</span>
+              <span>可独自值班</span>
+              <span>也可三人合作</span>
               <span>约30—45分钟</span>
             </div>
-            <div className="waveform" aria-hidden="true">
-              {Array.from({ length: 52 }, (_, i) => (
-                <i
-                  key={i}
-                  style={{
-                    height:
-                      Math.sin(i * 2.3) * Math.cos(i * 0.4) * 28 + 36 + "px",
-                  }}
-                />
+            <div className="board-lamps" aria-hidden="true">
+              {Array.from({ length: 14 }, (_, i) => (
+                <i key={i} className={i % 3 === 0 ? "lit" : ""} />
               ))}
             </div>
           </section>
-          <section className="entry panel">
-            <div className="eyebrow">接线台登录 / NO ACCOUNT NEEDED</div>
-            <h2>准备接班</h2>
-            <p>每人一台设备。用微信语音交流，线索留在桌面。</p>
+          <section className="entry panel desk-plate">
+            <div className="eyebrow">值班台 / NO ACCOUNT NEEDED</div>
+            <h2>坐到灯下来</h2>
+            <p>
+              填一个昵称，就可以独自值完这班。邻席两位同事会按规程配合，结论仍由你来下。
+            </p>
             <label>
               接线员昵称
               <input
+                ref={nameRef}
                 value={name}
                 maxLength={16}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (e.target.value.trim()) setNameHint(false);
+                }}
                 placeholder="今晚怎么称呼你？"
+                aria-invalid={nameHint && !name.trim()}
+                aria-describedby={nameHint ? "name-hint" : undefined}
               />
             </label>
+            {nameHint && !name.trim() && (
+              <small id="name-hint" className="field-hint" role="status">
+                请先填一个接线员昵称。
+              </small>
+            )}
             <button
               className="primary"
               disabled={busy}
+              onClick={() => enter(false, "solo")}
+            >
+              独自值完这班 <span>→</span>
+            </button>
+            <p className="entry-note">不必等人到齐。你只坐自己的位子。</p>
+            <button
+              className="secondary"
+              disabled={busy}
               onClick={() => enter(false)}
             >
-              开启三人接线台 <span>→</span>
+              开启三人接线台
             </button>
             <div className="divider">或加入已有房间</div>
             <div className="join">
@@ -295,13 +326,13 @@ export function App({ connect = io }: { connect?: typeof io }) {
               {health?.aiMode ?? "正在确认主持模式…"}
             </div>
             <small className="muted">
-              当前仅本机/已开放的局域网可连接，不代表已部署互联网。
+              当前仅本机/已开放的局域网可连接，不代表已部署互联网。三人局请各用一台设备，并用外部语音交流。
             </small>
             {health?.devAvailable && (
               <button
                 className="dev-button"
                 disabled={busy}
-                onClick={() => enter(false, true)}
+                onClick={() => enter(false, "dev")}
               >
                 开发试玩：一人切换三席（独立沙盒）
               </button>
@@ -309,16 +340,16 @@ export function App({ connect = io }: { connect?: typeof io }) {
           </section>
           <section className="landing-foot">
             <div>
-              <b>01 / 读懂规则</b>
-              <p>五个猜想，只知道对了几项。</p>
+              <b>01 / 留下猜想</b>
+              <p>五个方向，只告诉你对了几项。</p>
             </div>
             <div>
               <b>02 / 分线搜证</b>
-              <p>独自查档，或与搭档校验音轨。</p>
+              <p>你查档案，或坐音轨台。同事会把另一条线走完。</p>
             </div>
             <div>
-              <b>03 / 拼合真相</b>
-              <p>交换手牌，让每个异常得到解释。</p>
+              <b>03 / 你来还原</b>
+              <p>公开线索、拼合关联，最后那句话由你写下。</p>
             </div>
           </section>
         </main>
@@ -348,6 +379,14 @@ export function App({ connect = io }: { connect?: typeof io }) {
                   </option>
                 ))}
               </select>
+            </div>
+          )}
+          {view.mode === "solo" && (
+            <div className="solo-banner">
+              <b>单人值班</b>
+              <span>
+                顾晚、沈予在邻席按规程配合搜证与校验。你只需坐自己的位子，不必切换席位；结论仍由你来下。
+              </span>
             </div>
           )}
           <div className="case-heading">
@@ -386,7 +425,10 @@ export function App({ connect = io }: { connect?: typeof io }) {
                 <div className="player-info">
                   <b>
                     {p.name} {p.id === view.me && <em>你</em>}
-                    {p.id === view.host && <small> / 房主</small>}
+                    {p.companion && <em className="colleague">同事</em>}
+                    {p.id === view.host && !p.companion && (
+                      <small> / 房主</small>
+                    )}
                   </b>
                   <div className="hearts" aria-label={`${p.hp}点血量`}>
                     {Array.from({ length: 5 }, (_, j) => (
@@ -401,7 +443,9 @@ export function App({ connect = io }: { connect?: typeof io }) {
                     {p.used ? " · 已使用" : ""}
                     {p.hp === 0
                       ? " · 零血（可分享线索）"
-                      : ` · ${p.connected || view.mode === "dev" ? "在线" : "离线"}`}
+                      : p.companion
+                        ? " · 在席"
+                        : ` · ${p.connected || view.mode === "dev" ? "在线" : "离线"}`}
                   </small>
                 </div>
               </article>
@@ -496,7 +540,11 @@ export function App({ connect = io }: { connect?: typeof io }) {
                 {view.phase === "lobby" && (
                   <>
                     <h2>先选一件值班装备</h2>
-                    <p>每位接线员初始5血。三人选好技能后，由房主分配任务。</p>
+                    <p>
+                      {view.mode === "solo"
+                        ? "每位接线员初始5血。同事已备好自己的装备。你选好后，指定谁去查档案即可开始。"
+                        : "每位接线员初始5血。三人选好技能后，由房主分配任务。"}
+                    </p>
                     <div className="skill-options">
                       {SKILLS.map((s) => (
                         <button
@@ -521,10 +569,16 @@ export function App({ connect = io }: { connect?: typeof io }) {
                             {view.players.map((p) => (
                               <option key={p.id} value={p.id}>
                                 {p.name}
+                                {p.companion ? "（同事）" : ""}
                               </option>
                             ))}
                           </select>
                         </label>
+                        {view.mode === "solo" && (
+                          <p className="entry-note">
+                            你可以自己去翻档案柜，让同事校验音轨；也可以坐音轨台，把档案柜交给同事。
+                          </p>
+                        )}
                         <button
                           className="primary"
                           disabled={
@@ -537,7 +591,9 @@ export function App({ connect = io }: { connect?: typeof io }) {
                             send({ type: "start", solo: selectedSolo })
                           }
                         >
-                          三人就位 · 开始值班 →
+                          {view.mode === "solo"
+                            ? "开始值班 →"
+                            : "三人就位 · 开始值班 →"}
                         </button>
                       </>
                     ) : (
@@ -632,7 +688,9 @@ export function App({ connect = io }: { connect?: typeof io }) {
                         <p>
                           {view.tasks.solo.done
                             ? "搜证包已封存，请搜证者公开线索。"
-                            : "这条线路由另一位接线员调查。"}
+                            : view.mode === "solo"
+                              ? "这条线路交给同事了。他们会按规程搜查，并将线索放到共享板上。"
+                              : "这条线路由另一位接线员调查。"}
                         </p>
                       )}
                     </div>

@@ -121,6 +121,12 @@ async function fixture(t: TestContext) {
       };
     assert.equal(path, "/api/rooms");
     const body = JSON.parse(options!.body as string);
+    if (body.solo) {
+      return {
+        ok: true,
+        json: async () => game.create(body.name, { solo: true }),
+      };
+    }
     assert.equal(body.dev, true);
     return { ok: true, json: async () => createRoom(body.name) };
   }) as typeof fetch;
@@ -217,4 +223,17 @@ test("actual lobby: manual selection survives sandbox seat switches and reconnec
   });
   await x.waitFor(() => assert.equal(r.phase, "hypothesis"));
   assert.equal(r.solo.player, other);
+});
+
+test("landing: empty nickname shows an inline hint and focuses the field", async (t) => {
+  const x = await fixture(t);
+  x.fireEvent.click(x.ui.getByRole("button", { name: "退出" }));
+  const input = (await x.waitFor(() =>
+    x.ui.getByLabelText("接线员昵称"),
+  )) as HTMLInputElement;
+  await x.act(async () => {
+    x.fireEvent.click(x.ui.getByRole("button", { name: /独自值完这班/ }));
+  });
+  assert.equal(x.ui.getByText("请先填一个接线员昵称。").id, "name-hint");
+  assert.equal(document.activeElement, input);
 });

@@ -147,15 +147,20 @@ export function createApp(options: AppOptions = {}) {
   const input = z.object({
     name: z.string().trim().min(1).max(16),
     dev: z.boolean().optional(),
+    solo: z.boolean().optional(),
   });
   app.post("/api/rooms", (req, res) => {
     try {
       const a = input.parse(req.body);
+      if (a.dev && a.solo) {
+        res.status(400).json({ error: "无法同时开启单人值班与开发沙盒" });
+        return;
+      }
       if (a.dev && !options.dev) {
         res.status(403).json({ error: "开发试玩已关闭" });
         return;
       }
-      res.json(game.create(a.name, !!a.dev));
+      res.json(game.create(a.name, { dev: !!a.dev, solo: !!a.solo }));
     } catch {
       res.status(400).json({ error: "无法创建房间，请检查昵称或稍后重试" });
     }
@@ -244,8 +249,10 @@ export function createApp(options: AppOptions = {}) {
   });
   const timer = setInterval(() => {
     for (const r of game.rooms.values())
-      void enqueue(r.code, () => {
-        if (game.expire(r)) publish(r);
+      void enqueue(r.code, async () => {
+        const expired = game.expire(r);
+        const acted = await game.runCompanions(r);
+        if (expired || acted) publish(r);
       });
   }, 1000);
   timer.unref();

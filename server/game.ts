@@ -14,6 +14,7 @@ import {
   HINT,
   TRUTH,
 } from "./story.js";
+import { planCompanion, COMPANION_PAUSE } from "./companions.js";
 import { z } from "zod";
 const short = z.string().min(1).max(80);
 const actionUnion = z.discriminatedUnion("type", [
@@ -75,10 +76,11 @@ type Player = {
   used: boolean;
   shield: boolean;
   cards: string[];
+  companion?: boolean;
 };
 export type Room = {
   code: string;
-  mode: "live" | "dev";
+  mode: "live" | "dev" | "solo";
   host: string;
   phase: Phase;
   revision: number;
@@ -111,6 +113,8 @@ export type Room = {
   hypotheses?: string[];
   hypothesisCount?: number;
   outcome?: string;
+  companionDue?: number;
+  companionSaid?: string[];
 };
 const id = () => randomBytes(16).toString("hex");
 export const hash = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -128,7 +132,12 @@ export class Game {
     r.logs.push({ id: id(), text });
     if (r.logs.length > 100) r.logs.shift();
   }
-  create(name: string, dev = false): Credentials {
+  create(
+    name: string,
+    opt: boolean | { dev?: boolean; solo?: boolean } = false,
+  ): Credentials {
+    const dev = typeof opt === "boolean" ? opt : !!opt.dev;
+    const solo = typeof opt !== "boolean" && !!opt.solo;
     if (this.rooms.size >= 200) fail("房间数已达上限，请稍后重试");
     let code = "";
     do {
@@ -149,7 +158,7 @@ export class Game {
       };
     const r: Room = {
       code,
-      mode: dev ? "dev" : "live",
+      mode: solo ? "solo" : dev ? "dev" : "live",
       host: p.id,
       phase: "lobby",
       revision: 0,
@@ -171,7 +180,24 @@ export class Game {
       },
       attempts: [],
     };
-    if (dev)
+    if (solo) {
+      for (const [i, seatName] of ["顾晚", "沈予"].entries())
+        r.players.push({
+          id: id(),
+          tokenHash: hash(id() + id()),
+          name: seatName,
+          hp: 5,
+          skill: i === 0 ? "shield" : "insight",
+          used: false,
+          shield: false,
+          cards: [],
+          companion: true,
+        });
+      this.log(
+        r,
+        "单人值班已开启。顾晚、沈予坐在邻席，会按规程配合搜证和校验；结论仍由你来下。此房间不接受其他真人加入。",
+      );
+    } else if (dev) {
       for (let n = 2; n <= 3; n++)
         r.players.push({
           id: id(),
@@ -182,12 +208,10 @@ export class Game {
           shield: false,
           cards: [],
         });
-    this.log(
-      r,
-      dev
-        ? "开发试玩沙盒：你可以切换三席；此房间禁止真人加入。"
-        : "接线台已开启。等齐三位接线员，各选技能后由房主开始。",
-    );
+      this.log(r, "开发试玩沙盒：你可以切换三席；此房间禁止真人加入。");
+    } else {
+      this.log(r, "接线台已开启。等齐三位接线员，各选技能后由房主开始。");
+    }
     this.rooms.set(code, r);
     this.save(r);
     return { code, playerId: p.id, token };
@@ -237,7 +261,8 @@ export class Game {
         hp: x.hp,
         skill: x.skill,
         used: x.used,
-        connected: connected.has(x.id),
+        connected: connected.has(x.id) || !!x.companion,
+        ...(x.companion ? { companion: true } : {}),
       })),
       logs: r.logs,
       cards: p.cards.map((x) => cardById(x)!).filter(Boolean),
@@ -592,7 +617,46 @@ export class Game {
     this.advance(r);
     r.seen.push(key);
     r.revision++;
+    this.scheduleCompanions(r);
     this.save(r);
+  }
+  scheduleCompanions(r: Room) {
+    if (r.mode !== "solo" || r.phase === "ended") return;
+    const plan = planCompanion(r, this.now());
+    if (!plan) {
+      r.companionDue = undefined;
+      return;
+    }
+    if (r.companionDue === undefined)
+      r.companionDue = this.now() + (plan.wait ?? COMPANION_PAUSE);
+  }
+  async runCompanions(r: Room) {
+    if (r.mode !== "solo" || r.phase === "ended") return false;
+    if ((r.companionDue ?? Infinity) > this.now()) return false;
+    const plan = planCompanion(r, this.now());
+    r.companionDue = undefined;
+    if (!plan) return false;
+    if (plan.say) this.log(r, plan.say);
+    if (plan.sayId) {
+      r.companionSaid = [...new Set([...(r.companionSaid ?? []), plan.sayId])];
+    }
+    if (plan.action) {
+      try {
+        await this.command(r, plan.actor, {
+          id: "companion-" + id(),
+          action: plan.action as Command["action"],
+        });
+      } catch {
+        this.scheduleCompanions(r);
+        this.save(r);
+        return false;
+      }
+    } else {
+      r.revision++;
+      this.scheduleCompanions(r);
+      this.save(r);
+    }
+    return true;
   }
   async atmosphere(r: Room) {
     const text = await this.ai.narrate(

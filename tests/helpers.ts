@@ -51,3 +51,18 @@ export function setup() {
   };
   return { game, r, creds, act, start, tasks, tick, solve };
 }
+export async function flushCompanions(
+  game: import("../server/game.js").Game,
+  r: Room,
+  tick: (ms: number) => void,
+  steps = 60,
+) {
+  for (let i = 0; i < steps; i++) {
+    if (r.phase === "ended") return;
+    const due = r.companionDue;
+    if (due != null && due > game.now()) tick(Math.max(1, due - game.now()));
+    else tick(200);
+    const changed = await game.runCompanions(r);
+    if (!changed && r.companionDue == null) return;
+  }
+}

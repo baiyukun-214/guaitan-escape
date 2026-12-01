@@ -13,10 +13,11 @@ export type PublicPlayer = {
   skill?: Skill;
   used: boolean;
   connected: boolean;
+  companion?: boolean;
 };
 export type View = {
   code: string;
-  mode: "live" | "dev";
+  mode: "live" | "dev" | "solo";
   phase: Phase;
   host: string;
   me: string;
