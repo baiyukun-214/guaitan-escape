@@ -286,7 +286,7 @@ test("invalid auth, unexpected payloads, malicious origins cannot mutate state",
 });
 
 test("explicit origin allowlist still rejects unlisted LAN pages", async (t) => {
-  const app = await serve({ origins: ["http://localhost:5173"] });
+  const app = await serve({ origins: ["http://localhost:5173"], dev: false });
   t.after(() => app.close());
   const lan = await fetch(app.url + "/api/health", {
     headers: { Origin: "http://192.168.20.116:5173" },
@@ -296,6 +296,19 @@ test("explicit origin allowlist still rejects unlisted LAN pages", async (t) => 
     headers: { Origin: "http://localhost:5173" },
   });
   assert.equal(ok.status, 200);
+});
+
+test("development still allows a phone on the LAN when localhost is listed", async (t) => {
+  const app = await serve({ origins: ["http://localhost:5173"], dev: true });
+  t.after(() => app.close());
+  const lan = await fetch(app.url + "/api/health", {
+    headers: { Origin: "http://192.168.20.116:5173" },
+  });
+  assert.equal(lan.status, 200);
+  const attacker = await fetch(app.url + "/api/health", {
+    headers: { Origin: "https://attacker.example" },
+  });
+  assert.equal(attacker.status, 403);
 });
 
 test("HTTP/Socket: official solo duty works without the dev sandbox and colleagues unblock the shift", async (t) => {

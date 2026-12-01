@@ -54,10 +54,11 @@ export function createApp(options: AppOptions = {}) {
     (() => {
       try {
         const u = new URL(origin);
+        if (u.protocol !== "http:" && u.protocol !== "https:") return false;
+        // Dev servers (and an empty allowlist) may be opened from a phone on the LAN.
         return (
-          allowed.length === 0 &&
-          (u.protocol === "http:" || u.protocol === "https:") &&
-          isLocalOrPrivateHost(u.hostname)
+          isLocalOrPrivateHost(u.hostname) &&
+          (allowed.length === 0 || !!options.dev)
         );
       } catch {
         return false;
